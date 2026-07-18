@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Darts Score Pro — интерактивный счётчик дартса</title>
+  <meta name="description" content="Интерактивный счётчик для дартса 301/501/701: кликабельная мишень, подсказки чекаута, история ходов, звук и сохранение партии." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root{
+      --bg:#0b0d10; --panel:#14171c; --panel-2:#1a1e24; --panel-3:#0f1216;
+      --text:#f2f5f8; --muted:#8b95a1; --line:#262c34; --line-2:#39424d;
+      --accent:#7CFF6B; --accent-ink:#06210a; --blue:#69c0ff; --blue-ink:#04121f;
+      --red:#ff6b72; --warn:#ffd166;
+      --board-green:#12a53a; --board-red:#e22626; --cream:#e7e2c8; --board-black:#0c0c0e; --shell:#efa427;
+      --radius:20px; --shadow:0 18px 50px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0}
+    body{
+      min-height:100vh; color:var(--text);
+      background:
+        radial-gradient(circle at 12% 8%, rgba(124,255,107,.10), transparent 30%),
+        radial-gradient(circle at 88% 0%, rgba(105,192,255,.08), transparent 26%),
+        var(--bg);
+      font:15px/1.45 'Space Grotesk', ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    button,input,select{font:inherit}
+    button{cursor:pointer}
+    a{color:var(--accent);text-decoration:none}
+    a:hover{color:#a6ffa0}
+    ::-webkit-scrollbar{width:10px;height:10px}
+    ::-webkit-scrollbar-thumb{background:#2a303a;border-radius:20px;border:2px solid var(--bg)}
+    ::-webkit-scrollbar-track{background:transparent}
+    input::placeholder{color:#5b6470}
+    .mono{font-family:'Space Mono',ui-monospace,monospace}
+
+    .app{max-width:1200px;margin:0 auto;padding:clamp(12px,3vw,24px);display:flex;flex-direction:column;gap:16px}
+
+    /* Topbar */
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+    .brand{display:flex;align-items:center;gap:14px}
+    .logo{
+      width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:24px;
+      background:conic-gradient(var(--board-red) 0 25%,#111 0 50%,var(--board-green) 0 75%,var(--cream) 0);
+      box-shadow:inset 0 0 0 9px var(--panel-3),0 8px 26px rgba(0,0,0,.4);
+    }
+    h1{margin:0;font-size:clamp(20px,3vw,26px);font-weight:700;letter-spacing:-.5px}
+    .sub{color:var(--muted);font-size:13px}
+    .top-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .segmented{display:inline-grid;grid-auto-flow:column;gap:4px;background:var(--panel-3);border:1px solid var(--line);padding:4px;border-radius:12px}
+    .seg-btn{background:transparent;color:var(--text);border:1px solid transparent;border-radius:9px;padding:9px 14px;font-weight:700;min-width:56px}
+    .seg-btn.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+    .btn{background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:700}
+    .btn:hover{border-color:#586371}
+    .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+    .btn.primary:hover{filter:brightness(1.05);border-color:var(--accent)}
+
+    /* Cards */
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .card-pad{padding:18px}
+    .card h2{margin:0;font-size:17px;font-weight:700}
+    .section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+
+    /* Scoreboard */
+    .scoreboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+    .player{position:relative;display:flex;flex-direction:column;gap:8px;padding:18px;border-radius:18px;background:var(--panel-2);border:1px solid var(--line);overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:border-color .2s}
+    .player .badge{position:absolute;top:12px;right:12px;font-size:10px;font-weight:800;letter-spacing:.6px;padding:4px 9px;border-radius:999px;display:none}
+    .player.active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(124,255,107,.16),0 12px 30px rgba(0,0,0,.35);animation:glow 2.6s ease-in-out infinite;background:linear-gradient(180deg,rgba(124,255,107,.08),transparent 46%),var(--panel-2)}
+    .player.active .badge{display:inline-block;background:var(--accent);color:var(--accent-ink)}
+    .player.winner{border-color:var(--accent);background:linear-gradient(180deg,rgba(124,255,107,.14),transparent 42%),var(--panel-2);animation:none}
+    .player.winner .badge{display:inline-block;background:var(--accent);color:var(--accent-ink)}
+    .player[data-player="1"].active{border-color:var(--blue);box-shadow:0 0 0 2px rgba(105,192,255,.16),0 12px 30px rgba(0,0,0,.35);animation:none;background:linear-gradient(180deg,rgba(105,192,255,.08),transparent 46%),var(--panel-2)}
+    .player[data-player="1"].active .badge,.player[data-player="1"].winner .badge{background:var(--blue);color:var(--blue-ink)}
+    .player[data-player="1"].winner{border-color:var(--blue);background:linear-gradient(180deg,rgba(105,192,255,.14),transparent 42%),var(--panel-2)}
+    @keyframes glow{0%,100%{box-shadow:0 0 0 2px rgba(124,255,107,.14),0 12px 30px rgba(0,0,0,.35)}50%{box-shadow:0 0 0 2px rgba(124,255,107,.30),0 14px 44px rgba(124,255,107,.10)}}
+    .name{width:72%;background:transparent;border:0;border-bottom:1px dashed transparent;outline:0;color:var(--text);font-weight:700;font-size:16px;padding:2px 0}
+    .name:focus{border-bottom-color:var(--muted)}
+    .score-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+    .score{font-family:'Space Mono',monospace;font-weight:700;font-size:clamp(44px,9vw,76px);line-height:1;letter-spacing:-2px}
+    .player.active .score{color:var(--accent)}
+    .player[data-player="1"].active .score{color:var(--blue)}
+    .player.winner .score{color:var(--accent)}
+    .player[data-player="1"].winner .score{color:var(--blue)}
+    .prov{font-family:'Space Mono',monospace;color:var(--muted);font-size:13px}
+    .prov b{color:var(--text)}
+    .checkout{display:none;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 11px;border-radius:12px;background:rgba(124,255,107,.08);border:1px solid rgba(124,255,107,.28)}
+    .checkout.show{display:flex}
+    .checkout .lbl{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.5px;color:var(--muted);text-transform:uppercase}
+    .checkout .combo{font-family:'Space Mono',monospace;font-weight:700;color:var(--accent)}
+    .checkout.hint{background:rgba(255,209,102,.08);border-color:rgba(255,209,102,.28)}
+    .checkout.hint .combo{color:var(--warn)}
+    .stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+    .stat{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--panel-3);border:1px solid var(--line);font-size:12px}
+    .stat span{color:var(--muted)}
+
+    /* Content grid */
+    .content{display:grid;grid-template-columns:1.9fr 1fr;gap:16px;align-items:start}
+    .col{display:flex;flex-direction:column;gap:16px;min-width:0}
+
+    /* Play area */
+    .play-body{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+    .board-col{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:12px}
+    .rail{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:12px}
+    .board-shell{background:var(--shell);border-radius:18px;padding:12px;border:1px solid rgba(0,0,0,.25);box-shadow:inset 0 2px 10px rgba(0,0,0,.25)}
+    #dartboard{width:100%;height:auto;display:block;user-select:none;touch-action:manipulation}
+    .board-caption{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .mini-help{color:var(--muted);font-size:12px;max-width:60%}
+    .chip{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:var(--panel-3);border:1px solid var(--line);font-family:'Space Mono',monospace;font-size:13px}
+    .chip span{color:var(--muted)}
+    .chip b{color:var(--accent)}
+    .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+    .legend-item{background:var(--panel-3);border:1px solid var(--line);border-radius:12px;padding:9px 11px;font-size:12px;color:var(--muted)}
+    .legend-item b{color:var(--text)}
+
+    .board-segment{cursor:pointer;transition:filter .12s,stroke .12s,stroke-width .12s;vector-effect:non-scaling-stroke;outline:none}
+    .board-segment:hover,.board-segment.hovered{filter:brightness(1.14)}
+    .board-segment.selected{filter:brightness(1.08)}
+    circle.board-segment:hover,circle.board-segment.hovered{stroke:#2b8fff;stroke-width:2.2}
+    circle.board-segment.kbd{stroke:var(--blue);stroke-width:2.4}
+    circle.board-segment.full{stroke:#8b95a1;stroke-width:2.2}
+    .hi{fill:none;pointer-events:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;display:none}
+    .hi.on{display:block}
+    .hi-hover{stroke:#2b8fff;stroke-width:2.2;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 3px rgba(0,0,0,.9))}
+    .hi-hover.kbd{stroke:var(--blue)}
+    .hi-hover.full{stroke:#8b95a1;filter:drop-shadow(0 0 1px #000)}
+    .hi-sel{stroke:#ff8c1a;stroke-width:2.4;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 2px rgba(0,0,0,.5))}
+    .hi-dash{stroke:#fff;stroke-width:2.4;stroke-dasharray:5 5}
+    .board-number{fill:#f6f6f7;font-weight:700;text-anchor:middle;dominant-baseline:middle;pointer-events:none;font-family:'Space Grotesk',sans-serif}
+
+    /* Numeric */
+    .numeric{display:flex;flex-direction:column;gap:10px}
+    [hidden]{display:none!important}
+    .mults{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .mult-btn{background:var(--panel-3);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 8px;font-weight:700}
+    .mult-btn.active{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+    .score-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+    .score-btn{background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:12px;min-height:54px;font-weight:700;font-size:17px;font-family:'Space Mono',monospace}
+    .score-btn:hover{border-color:#586371}
+    .extra-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+    .extra-grid .score-btn{font-family:inherit;font-size:14px;min-height:52px}
+
+    /* Rail: turn */
+    .turn-box{background:var(--panel-3);border:1px solid var(--line);border-radius:16px;padding:14px}
+    .turn-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+    .turn-head .ttl{font-weight:700}
+    .turn-head .tot{font-family:'Space Mono',monospace;color:var(--accent);font-weight:700}
+    .darts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .dart{min-height:72px;border-radius:14px;border:1px dashed var(--line-2);background:#151a20;display:grid;place-items:center;text-align:center}
+    .dart.filled{border:1px solid #2f6b2a;background:rgba(124,255,107,.06)}
+    .dart strong{font-family:'Space Mono',monospace;font-size:22px;display:block}
+    .dart small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+    .actions{display:flex;flex-direction:column;gap:8px}
+    .actions .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .action{border-radius:12px;padding:14px;font-weight:700;border:1px solid var(--line);background:var(--panel-2);color:var(--text)}
+    .action.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-size:15px}
+    .action.primary:hover{filter:brightness(1.05)}
+    .action.warn{color:var(--warn);padding:12px}
+    .action.danger{color:#ff9da5;padding:12px}
+    .action.warn:hover,.action.danger:hover{border-color:#586371}
+    .message{min-height:20px;text-align:center;font-weight:700;font-size:13px;color:var(--muted)}
+    .message.success{color:var(--accent)}
+    .message.danger{color:var(--red)}
+    .message.warn{color:var(--warn)}
+
+    /* History */
+    .history{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto}
+    .history-item{display:flex;justify-content:space-between;gap:12px;padding:11px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line)}
+    .history-item .who strong{display:block}
+    .history-item .who .d{color:var(--muted);font-size:13px;font-family:'Space Mono',monospace}
+    .history-item .res{text-align:right;flex:0 0 auto}
+    .history-item .res .d{color:var(--muted);font-size:13px;font-family:'Space Mono',monospace}
+    .history-item .res .bust{color:var(--red)}
+    .empty{color:var(--muted);text-align:center;padding:18px}
+
+    /* Settings */
+    .settings{display:flex;flex-direction:column;gap:12px}
+    .setting{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--panel-2);border:1px solid var(--line);border-radius:14px}
+    .setting .m{min-width:0}
+    .setting .m label{font-weight:700;display:block}
+    .setting .m small{color:var(--muted);font-size:12px}
+    select{appearance:none;-webkit-appearance:none;-moz-appearance:none;background:var(--panel-3) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b95a1' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 12px center;background-size:12px;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 36px 9px 13px;font-weight:700;outline:0;cursor:pointer}
+    select:hover{border-color:#586371}
+    select:focus{border-color:var(--accent)}
+    .toggle{width:46px;height:26px;border-radius:999px;background:#2a303a;border:none;position:relative;transition:background .2s;padding:0;flex:0 0 auto}
+    .toggle.on{background:var(--accent)}
+    .toggle .knob{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+    .toggle.on .knob{left:23px}
+
+    /* Memo */
+    .memo{display:flex;flex-direction:column;gap:9px}
+    .memo .tip{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);font-size:13px;color:#c7ced6}
+    .memo .tip::before{content:"▸";color:var(--accent)}
+
+    .footer{color:var(--muted);font-size:12px;text-align:center;padding:4px 0 8px}
+
+    /* Overlays */
+    .overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,5,8,.74);backdrop-filter:blur(4px);padding:18px;z-index:1000}
+    .overlay.show{display:flex}
+    .modal{width:min(560px,100%);max-height:82vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:22px;box-shadow:0 28px 80px rgba(0,0,0,.5);padding:22px;animation:in .3s ease}
+    @keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+    .modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+    .modal-head h3{margin:0;font-size:20px}
+    .modal-close{width:38px;height:38px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-size:22px;line-height:1;flex:0 0 auto}
+    .rule{padding:13px 14px;border-radius:14px;background:var(--panel-2);border:1px solid var(--line);margin-bottom:10px}
+    .rule strong{display:block;margin-bottom:4px}
+    .rule span{color:var(--muted);font-size:14px}
+    .onb-step{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
+    .onb-step .n{flex:0 0 auto;width:28px;height:28px;border-radius:50%;background:rgba(124,255,107,.14);color:var(--accent);display:grid;place-items:center;font-weight:700;font-family:'Space Mono',monospace}
+    .onb-step .t{color:#c7ced6;font-size:14px;padding-top:3px}
+    .modal .full{width:100%;margin-top:4px}
+
+    /* Win */
+    .win-modal{width:min(440px,100%);text-align:center;border-color:rgba(124,255,107,.5);position:relative}
+    .win-modal .cup{font-size:52px;margin-bottom:6px}
+    .win-modal h3{margin:0 0 6px;font-size:24px}
+    .win-modal .who{color:var(--accent);font-weight:700;margin-bottom:20px}
+    .confetti{position:absolute;top:-30px;border-radius:2px;animation:fall linear infinite}
+    @keyframes fall{0%{transform:translateY(-30px) rotate(0);opacity:1}100%{transform:translateY(640px) rotate(560deg);opacity:.85}}
+
+    @media (max-width:900px){
+      .content{grid-template-columns:1fr}
+    }
+    @media (max-width:560px){
+      .topbar{align-items:flex-start}
+      .name{width:60%}
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">🎯</div>
+        <div>
+          <h1 data-i18n="appName">Darts Score Pro</h1>
+          <div class="sub" data-i18n="tagline">Интерактивный счётчик с мишенью и подсказками</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="segmented" id="langSeg">
+          <button class="seg-btn" data-lang="ru">RU</button>
+          <button class="seg-btn" data-lang="en">EN</button>
+        </div>
+        <button class="btn" id="openRules" data-i18n="rulesBtn">Как играть</button>
+        <button class="btn primary" id="newGameTop" data-i18n="newGame">Новая партия</button>
+      </div>
+    </header>
+
+    <section class="scoreboard" id="scoreboard">
+      <article class="player active" data-player="0">
+        <div class="badge" data-badge></div>
+        <input class="name" data-name value="Игрок 1" aria-label="Имя игрока 1" />
+        <div class="score-row">
+          <div class="score" data-score>501</div>
+          <div class="prov" data-prov hidden></div>
+        </div>
+        <div class="checkout" data-checkout>
+          <span class="lbl">🎯 <span data-i18n="checkoutLbl">Чекаут</span></span>
+          <span class="combo" data-combo></span>
+        </div>
+        <div class="stats">
+          <div class="stat"><span data-i18n="turnsLbl">Ходы</span><b data-turns>0</b></div>
+          <div class="stat"><span data-i18n="avgLbl">Среднее</span><b data-avg>0.0</b></div>
+          <div class="stat"><span data-i18n="bestLbl">Лучший</span><b data-best>0</b></div>
+          <div class="stat"><span>100+</span><b data-tons>0</b></div>
+        </div>
+      </article>
+      <article class="player" data-player="1">
+        <div class="badge" data-badge></div>
+        <input class="name" data-name value="Игрок 2" aria-label="Имя игрока 2" />
+        <div class="score-row">
+          <div class="score" data-score>501</div>
+          <div class="prov" data-prov hidden></div>
+        </div>
+        <div class="checkout" data-checkout>
+          <span class="lbl">🎯 <span data-i18n="checkoutLbl">Чекаут</span></span>
+          <span class="combo" data-combo></span>
+        </div>
+        <div class="stats">
+          <div class="stat"><span data-i18n="turnsLbl">Ходы</span><b data-turns>0</b></div>
+          <div class="stat"><span data-i18n="avgLbl">Среднее</span><b data-avg>0.0</b></div>
+          <div class="stat"><span data-i18n="bestLbl">Лучший</span><b data-best>0</b></div>
+          <div class="stat"><span>100+</span><b data-tons>0</b></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="content">
+      <div class="col">
+        <section class="card card-pad">
+          <div class="section-head">
+            <h2 data-i18n="inputLbl">Ввод попаданий</h2>
+            <div class="segmented" id="inputSeg">
+              <button class="seg-btn active" data-input="board" data-i18n="inBoard">Мишень</button>
+              <button class="seg-btn" data-input="numeric" data-i18n="inNumeric">Цифры</button>
+            </div>
+          </div>
+
+          <div class="play-body">
+            <div class="board-col">
+              <div id="boardPanel">
+                <div class="board-shell">
+                  <svg id="dartboard" viewBox="0 0 520 520" aria-label="Мишень для дартса"></svg>
+                </div>
+                <div class="board-caption" style="margin-top:10px">
+                  <div class="mini-help" data-i18n="boardHelp">Кликайте по кольцам и секторам — множитель определится сам.</div>
+                  <div class="chip"><span data-i18n="aim">Прицел</span>: <b id="hoverLabel">—</b></div>
+                </div>
+                <div class="legend" id="legend" style="margin-top:10px"></div>
+              </div>
+
+              <div id="numericPanel" class="numeric" hidden>
+                <div class="mults" id="mults">
+                  <button class="mult-btn active" data-mult="1" data-i18n="single">Одинарное</button>
+                  <button class="mult-btn" data-mult="2" data-i18n="double">Дабл ×2</button>
+                  <button class="mult-btn" data-mult="3" data-i18n="triple">Трипл ×3</button>
+                </div>
+                <div class="score-grid" id="scoreGrid"></div>
+                <div class="extra-grid" id="extraGrid"></div>
+              </div>
+            </div>
+
+            <div class="rail">
+              <div class="turn-box">
+                <div class="turn-head">
+                  <div class="ttl" data-i18n="approach">Текущий подход</div>
+                  <div class="tot" id="turnTotal">0</div>
+                </div>
+                <div class="darts" id="darts"></div>
+              </div>
+              <div class="actions">
+                <button class="action primary" id="commit" data-i18n="commit">Записать подход</button>
+                <div class="row">
+                  <button class="action warn" id="removeDart" data-i18n="remove">Убрать дротик</button>
+                  <button class="action danger" id="undo" data-i18n="undo">Отменить ход</button>
+                </div>
+              </div>
+              <div class="message" id="message"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card-pad">
+          <h2 data-i18n="historyLbl" style="margin-bottom:12px">История ходов</h2>
+          <div class="history" id="history"></div>
+        </section>
+      </div>
+
+      <aside class="col">
+        <section class="card card-pad">
+          <h2 data-i18n="settingsLbl" style="margin-bottom:14px">Настройки партии</h2>
+          <div class="settings">
+            <div class="setting">
+              <div class="m">
+                <label data-i18n="modeLbl">Стартовый счёт</label>
+                <small data-i18n="modeDesc">301 · 501 · 701</small>
+              </div>
+              <select id="mode">
+                <option value="301">301</option>
+                <option value="501" selected>501</option>
+                <option value="701">701</option>
+              </select>
+            </div>
+            <div class="setting">
+              <div class="m">
+                <label data-i18n="doLbl">Double-out</label>
+                <small data-i18n="doDesc">Закрываться нужно попаданием в дабл</small>
+              </div>
+              <button class="toggle on" id="doubleOut" aria-label="Double-out"><span class="knob"></span></button>
+            </div>
+            <div class="setting">
+              <div class="m">
+                <label data-i18n="soundLbl">Звук и вибро</label>
+                <small data-i18n="soundDesc">Отклик при бросках и событиях</small>
+              </div>
+              <button class="toggle on" id="sound" aria-label="Звук"><span class="knob"></span></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card card-pad">
+          <h2 data-i18n="memoLbl" style="margin-bottom:12px">Быстрая памятка</h2>
+          <div class="memo" id="memo"></div>
+        </section>
+      </aside>
+    </section>
+
+    <div class="footer" data-i18n="footer">Полуавтоматический счётчик · прогресс сохраняется на этом устройстве</div>
+  </main>
+
+  <!-- Onboarding -->
+  <div class="overlay" id="onbOverlay">
+    <div class="modal">
+      <h3 id="onbTitle" style="margin:0 0 14px;font-size:22px">Как это работает 🎯</h3>
+      <div id="onbSteps"></div>
+      <button class="btn primary full" id="onbBtn" data-i18n="onbBtn">Понятно, поехали</button>
+    </div>
+  </div>
+
+  <!-- Rules -->
+  <div class="overlay" id="rulesOverlay">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="rulesTitle">Как играть в 501</h3>
+        <button class="modal-close" id="closeRules" aria-label="Закрыть">×</button>
+      </div>
+      <div id="rulesBody"></div>
+    </div>
+  </div>
+
+  <!-- Win -->
+  <div class="overlay" id="winOverlay">
+    <div class="modal win-modal" id="winModal">
+      <div class="cup">🏆</div>
+      <h3 id="winName"></h3>
+      <div class="who" id="winSub"></div>
+      <button class="btn primary full" id="winNew" data-i18n="playAgain">Новая партия</button>
+    </div>
+  </div>
+
+  <script>
+  (function(){
+    "use strict";
+    var BOARD_ORDER = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+    var KEY = "dsp:v2";
+
+    var DICT = {
+      ru:{
+        appName:"Darts Score Pro", tagline:"Интерактивный счётчик с мишенью и подсказками",
+        rulesBtn:"Как играть", newGame:"Новая партия", turn:"ХОД", win:"ПОБЕДА",
+        turnsLbl:"Ходы", avgLbl:"Среднее", bestLbl:"Лучший",
+        checkoutLbl:"Чекаут", noCheckout:"Снижайте счёт", dangerOne:"Осторожно: остаток 1",
+        approach:"Текущий подход", points:"очк.",
+        inputLbl:"Ввод попаданий", inBoard:"Мишень", inNumeric:"Цифры",
+        boardHelp:"Кликайте по кольцам и секторам — множитель определится сам.", aim:"Прицел",
+        commit:"Записать подход", remove:"Убрать дротик", undo:"Отменить ход",
+        single:"Одинарное", double:"Дабл ×2", triple:"Трипл ×3", miss:"Промах",
+        historyLbl:"История ходов", noHistory:"Пока нет записанных ходов",
+        settingsLbl:"Настройки партии", modeLbl:"Стартовый счёт", modeDesc:"301 · 501 · 701",
+        doLbl:"Double-out", doDesc:"Закрываться нужно попаданием в дабл",
+        soundLbl:"Звук и вибро", soundDesc:"Отклик при бросках и событиях",
+        memoLbl:"Быстрая памятка",
+        legend:[["Single","сектор, номинал ×1"],["Double","внешнее кольцо ×2"],["Triple","тонкое кольцо ×3"],["Bull","25, центр — 50"]],
+        tips:["Кликайте по мишени — single, double, triple и bull распознаются сами.","До трёх дротиков за подход, затем «Записать подход».","Перебор или остаток 1 при double-out = BUST.","Подсказка чекаута покажет комбинацию для закрытия."],
+        onbTitle:"Как это работает 🎯",
+        onbTips:["Кликайте по секторам мишени — множитель распознаётся автоматически.","Соберите до трёх дротиков и нажмите «Записать подход», чтобы списать очки.","Следите за подсказкой чекаута — она подскажет, как закрыть партию."],
+        onbBtn:"Понятно, поехали",
+        rulesTitle:"Как играть в 501",
+        rules:[["Цель","Списать стартовый счёт (301/501/701) ровно до нуля быстрее соперника."],["Подход","За ход бросают до трёх дротиков, затем ход переходит сопернику."],["Double-out","При включённой опции победный бросок обязан попасть в дабл."],["Bust","Перебор ниже нуля, остаток 1 (при double-out) или ноль не даблом — весь подход отменяется."],["Среднее","Зачтённые очки, делённые на число завершённых подходов."]],
+        winSub:"побеждает в партии!", playAgain:"Новая партия",
+        footer:"Полуавтоматический счётчик · прогресс сохраняется на этом устройстве",
+        player:function(n){return "Игрок "+n;},
+        msg:{
+          added:function(d){return "Добавлено: "+lab(d)+" = "+d.value+" очк.";},
+          removed:"Дротик удалён",
+          bust:"BUST — подход сгорел, очки не списаны",
+          turnScored:function(d){return "Подход записан: −"+d.total+" очк.";},
+          newGame:"Новая партия готова", restored:"Игра восстановлена",
+          doOn:"Double-out включён", doOff:"Double-out выключен",
+          inBoard:"Режим ввода: интерактивная мишень", inNum:"Режим ввода: цифрами",
+          needDart:"Сначала добавьте хотя бы один бросок",
+          finished:"Партия завершена — начните новую",
+          threeDarts:"В подходе уже три дротика",
+          nothingRemove:"Удалять нечего", noUndo:"Нет ходов для отмены",
+          undone:"Последний подход отменён"
+        }
+      },
+      en:{
+        appName:"Darts Score Pro", tagline:"Interactive scorer with board and checkout hints",
+        rulesBtn:"How to play", newGame:"New game", turn:"TURN", win:"WIN",
+        turnsLbl:"Turns", avgLbl:"Average", bestLbl:"Best",
+        checkoutLbl:"Checkout", noCheckout:"Bring the score down", dangerOne:"Careful: 1 left",
+        approach:"Current turn", points:"pts",
+        inputLbl:"Score input", inBoard:"Board", inNumeric:"Numbers",
+        boardHelp:"Click the rings and sectors — the multiplier is detected for you.", aim:"Aim",
+        commit:"Score turn", remove:"Remove dart", undo:"Undo turn",
+        single:"Single", double:"Double ×2", triple:"Triple ×3", miss:"Miss",
+        historyLbl:"Turn history", noHistory:"No turns recorded yet",
+        settingsLbl:"Match settings", modeLbl:"Starting score", modeDesc:"301 · 501 · 701",
+        doLbl:"Double-out", doDesc:"You must finish on a double",
+        soundLbl:"Sound & haptics", soundDesc:"Feedback on throws and events",
+        memoLbl:"Quick guide",
+        legend:[["Single","sector, face value ×1"],["Double","outer ring ×2"],["Triple","thin ring ×3"],["Bull","25, centre — 50"]],
+        tips:["Click the board — single, double, triple and bull are detected automatically.","Up to three darts per turn, then hit “Score turn”.","Going below zero or leaving 1 on double-out = BUST.","The checkout hint shows a combo to close the leg."],
+        onbTitle:"How it works 🎯",
+        onbTips:["Click the board sectors — the multiplier is detected automatically.","Collect up to three darts and press “Score turn” to subtract points.","Watch the checkout hint — it suggests how to close the leg."],
+        onbBtn:"Got it, let’s play",
+        rulesTitle:"How to play 501",
+        rules:[["Goal","Reduce your starting score (301/501/701) to exactly zero before your opponent."],["Turn","Throw up to three darts per turn, then play passes to the opponent."],["Double-out","When enabled, the winning dart must land in a double."],["Bust","Going below zero, leaving 1 (with double-out) or hitting zero without a double cancels the whole turn."],["Average","Scored points divided by the number of completed turns."]],
+        winSub:"wins the leg!", playAgain:"New game",
+        footer:"Semi-automatic scorer · progress is saved on this device",
+        player:function(n){return "Player "+n;},
+        msg:{
+          added:function(d){return "Added: "+lab(d)+" = "+d.value+" pts";},
+          removed:"Dart removed",
+          bust:"BUST — turn wasted, no points scored",
+          turnScored:function(d){return "Turn scored: −"+d.total+" pts";},
+          newGame:"New game ready", restored:"Game restored",
+          doOn:"Double-out on", doOff:"Double-out off",
+          inBoard:"Input mode: interactive board", inNum:"Input mode: numbers",
+          needDart:"Add at least one dart first",
+          finished:"Leg finished — start a new one",
+          threeDarts:"Three darts already in this turn",
+          nothingRemove:"Nothing to remove", noUndo:"No turns to undo",
+          undone:"Last turn undone"
+        }
+      }
+    };
+
+    // Checkout throw tables (ordered for readable suggestions)
+    var SCORING = [], DOUBLES = [];
+    (function(){
+      for(var n=20;n>=1;n--) SCORING.push({label:"T"+n,val:n*3});
+      for(var n2=20;n2>=1;n2--) SCORING.push({label:String(n2),val:n2});
+      SCORING.push({label:"25",val:25}); SCORING.push({label:"Bull",val:50});
+      for(var n3=20;n3>=1;n3--) SCORING.push({label:"D"+n3,val:n3*2});
+      for(var n4=20;n4>=1;n4--) DOUBLES.push({label:"D"+n4,val:n4*2});
+      DOUBLES.push({label:"Bull",val:50});
+    })();
+
+    var state, T;
+
+    function lab(d){
+      if(d.base===25 && d.mult===2) return "Bull";
+      if(d.base===25) return "25";
+      if(d.base===0) return "0";
+      return (d.mult===2?"D":d.mult===3?"T":"")+d.base;
+    }
+
+    var $ = function(s,r){return (r||document).querySelector(s);};
+    var $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));};
+
+    function freshState(){
+      return {
+        lang:"ru", start:501, mode:"501",
+        scores:[501,501], active:0, darts:[], multiplier:1,
+        turns:[0,0], points:[0,0], best:[0,0], tons:[0,0],
+        history:[], winner:null, inputMode:"board", doubleOut:true, sound:true,
+        names:[null,null], onboard:true, selId:null, boardHover:""
+      };
+    }
+    function load(){
+      try{ var raw = localStorage.getItem(KEY); if(!raw) return null; var o = JSON.parse(raw); return (o && typeof o==="object")? o : null; }catch(e){ return null; }
+    }
+    function persist(){
+      try{
+        var s = state, out = {};
+        for(var k in s){ if(k!=="boardHover" && k!=="selId") out[k]=s[k]; }
+        localStorage.setItem(KEY, JSON.stringify(out));
+      }catch(e){}
+    }
+
+    function displayName(i){
+      var n = state.names[i];
+      return (n && n.trim()) || T.player(i+1);
+    }
+
+    // ---- Checkout solver ----
+    function solver(rem, dartsLeft, doubleOut){
+      var finishes = doubleOut ? DOUBLES : SCORING;
+      function search(r,k){
+        var i;
+        if(k===1){ for(i=0;i<finishes.length;i++){ if(finishes[i].val===r) return [finishes[i].label]; } return null; }
+        for(i=0;i<SCORING.length;i++){
+          var s = SCORING[i];
+          if(r - s.val < 2) continue;
+          var rest = search(r - s.val, k-1);
+          if(rest) return [s.label].concat(rest);
+        }
+        return null;
+      }
+      for(var k=1;k<=dartsLeft;k++){ var res = search(rem,k); if(res) return res; }
+      return null;
+    }
+
+    // ---- Audio / haptics ----
+    var ac = null;
+    function ensureAudio(){
+      if(!ac){ try{ ac = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return null; } }
+      if(ac && ac.state==="suspended") ac.resume();
+      return ac;
+    }
+    function tone(freq,start,dur,type,peak){
+      if(!ac) return;
+      var o=ac.createOscillator(), g=ac.createGain();
+      o.type=type; o.frequency.value=freq; o.connect(g); g.connect(ac.destination);
+      var t=ac.currentTime+start;
+      g.gain.setValueAtTime(0.0001,t);
+      g.gain.linearRampToValueAtTime(peak,t+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+      o.start(t); o.stop(t+dur+0.03);
+    }
+    function sfx(kind){
+      if(!state.sound) return;
+      var a = ensureAudio();
+      if(a){
+        if(kind==="dart"){ tone(660,0,0.08,"triangle",0.06); }
+        else if(kind==="commit"){ tone(520,0,0.09,"sine",0.06); tone(784,0.09,0.13,"sine",0.05); }
+        else if(kind==="bust"){ tone(150,0,0.36,"sawtooth",0.08); }
+        else if(kind==="win"){ [523,659,784,1047].forEach(function(f,i){ tone(f,i*0.12,0.24,"triangle",0.07); }); }
+      }
+      if(navigator.vibrate){
+        var p = {dart:15,commit:[20,40,20],bust:[70,30,70],win:[30,30,30,30,140]}[kind] || 10;
+        try{ navigator.vibrate(p); }catch(e){}
+      }
+    }
+
+    // ---- Messages ----
+    var pendingMsg = null;
+    function setMsg(key, data){ pendingMsg = {k:key, d:data||{}}; }
+    function renderMessage(){
+      var el = $("#message");
+      if(!pendingMsg){ el.textContent=""; el.className="message"; return; }
+      var fn = T.msg[pendingMsg.k];
+      var txt = (typeof fn==="function") ? fn(pendingMsg.d) : (fn||"");
+      var kind = "success";
+      if(pendingMsg.k==="bust"||pendingMsg.k==="finished"||pendingMsg.k==="threeDarts") kind="danger";
+      else if(pendingMsg.k==="needDart"||pendingMsg.k==="nothingRemove"||pendingMsg.k==="noUndo"||pendingMsg.k==="doOff"||pendingMsg.k==="removed") kind="warn";
+      el.textContent = txt;
+      el.className = "message " + kind;
+    }
+
+    // ---- Game actions ----
+    function addDart(base, mult){
+      if(state.winner!==null){ setMsg("finished"); render(); return; }
+      if(state.darts.length>=3){ setMsg("threeDarts"); render(); return; }
+      var m = mult; if(base===25 && m===3) m=1;
+      var dart = {base:base, mult:m, value:base*m};
+      state.darts.push(dart);
+      setMsg("added", dart);
+      sfx("dart");
+      render();
+    }
+    function onBoardHit(base, mult, segId){
+      if(state.winner!==null){ setMsg("finished"); render(); return; }
+      var idx = state.darts.findIndex(function(d){ return d.segId===segId; });
+      if(idx>=0){ state.darts.splice(idx,1); setMsg("removed"); render(); return; }
+      if(state.darts.length>=3){ setMsg("threeDarts"); render(); return; }
+      var m = mult; if(base===25 && m===3) m=1;
+      var dart = {base:base, mult:m, value:base*m, segId:segId};
+      state.darts.push(dart);
+      setMsg("added", dart);
+      sfx("dart");
+      render();
+    }
+    function removeDart(){
+      if(!state.darts.length){ setMsg("nothingRemove"); render(); return; }
+      state.darts.pop();
+      setMsg("removed");
+      render();
+    }
+    function commitTurn(){
+      if(state.winner!==null) return;
+      if(!state.darts.length){ setMsg("needDart"); render(); return; }
+      var player = state.active;
+      var before = state.scores[player];
+      var total = state.darts.reduce(function(a,d){return a+d.value;},0);
+      var after = before - total;
+      var doubleOut = state.doubleOut;
+      var last = state.darts[state.darts.length-1];
+      var exact = after===0;
+      var validD = !doubleOut || (last && last.mult===2);
+      var bust = after<0 || (doubleOut && (after===1 || (exact && !validD)));
+      var snapshot = {
+        scores:state.scores.slice(), active:state.active, turns:state.turns.slice(),
+        points:state.points.slice(), best:state.best.slice(), tons:state.tons.slice(), winner:state.winner
+      };
+      state.turns[player] += 1;
+      if(!bust){
+        state.points[player] += total;
+        if(total>state.best[player]) state.best[player]=total;
+        if(total>=100) state.tons[player]+=1;
+      }
+      var entry = {
+        player:player, name:displayName(player),
+        darts:state.darts.map(lab).join(" · "),
+        total:total, applied:bust?0:total, bust:bust,
+        before:before, after:bust?before:after, snapshot:snapshot
+      };
+      if(!bust) state.scores[player] = after;
+      state.history.unshift(entry);
+      var won = !bust && exact && validD;
+      if(won){
+        state.winner = player;
+        sfx("win");
+      }else{
+        if(bust){ setMsg("bust"); sfx("bust"); }
+        else { setMsg("turnScored", {total:total}); sfx("commit"); }
+        state.active = 1 - player;
+      }
+      state.darts = [];
+      state.selId = null;
+      render();
+      if(won) showWin();
+    }
+    function undo(){
+      var last = state.history.shift();
+      if(!last){ setMsg("noUndo"); render(); return; }
+      var s = last.snapshot;
+      state.scores = s.scores.slice(); state.active = s.active;
+      state.turns = s.turns.slice(); state.points = s.points.slice();
+      state.best = s.best.slice(); state.tons = s.tons.slice();
+      state.winner = s.winner; state.darts = []; state.selId = null;
+      setMsg("undone");
+      hideWin();
+      render();
+    }
+    function newGame(){
+      state.start = Number(state.mode) || 501;
+      state.scores = [state.start, state.start];
+      state.active = 0; state.darts = []; state.multiplier = 1;
+      state.turns = [0,0]; state.points = [0,0]; state.best = [0,0]; state.tons = [0,0];
+      state.history = []; state.winner = null; state.selId = null; state.boardHover = "";
+      $$(".mult-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.mult==="1"); });
+      setMsg("newGame");
+      hideWin();
+      render();
+    }
+    function setInputMode(mode){
+      state.inputMode = mode;
+      $$("#inputSeg .seg-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.input===mode); });
+      $("#boardPanel").hidden = mode!=="board";
+      $("#numericPanel").hidden = mode!=="numeric";
+      setMsg(mode==="board"?"inBoard":"inNum");
+      render();
+    }
+
+    // ---- Board ----
+    function polar(cx,cy,r,deg){ var a=(deg-90)*Math.PI/180; return {x:cx+r*Math.cos(a), y:cy+r*Math.sin(a)}; }
+    function ringPath(cx,cy,ro,ri,s,e){
+      var p1=polar(cx,cy,ro,s), p2=polar(cx,cy,ro,e), p3=polar(cx,cy,ri,e), p4=polar(cx,cy,ri,s);
+      var la=Math.abs(e-s)>180?1:0;
+      return "M "+p1.x.toFixed(2)+" "+p1.y.toFixed(2)+" A "+ro+" "+ro+" 0 "+la+" 1 "+p2.x.toFixed(2)+" "+p2.y.toFixed(2)+
+             " L "+p3.x.toFixed(2)+" "+p3.y.toFixed(2)+" A "+ri+" "+ri+" 0 "+la+" 0 "+p4.x.toFixed(2)+" "+p4.y.toFixed(2)+" Z";
+    }
+    function svgEl(tag,attrs){
+      var el=document.createElementNS("http://www.w3.org/2000/svg",tag);
+      for(var k in attrs){ el.setAttribute(k,attrs[k]); }
+      return el;
+    }
+    function isBlocked(id){ return state.darts.length>=3 && !state.darts.some(function(d){ return d.segId===id; }); }
+    function showHover(el,kbd){ var o=$("#hiHover"); if(!o) return; o.setAttribute("d", el.getAttribute("d")); var full=isBlocked(el.dataset.id); o.classList.toggle("full", full); o.classList.toggle("kbd", !!kbd && !full); o.classList.add("on"); }
+    function hideHover(){ var o=$("#hiHover"); if(o) o.classList.remove("on"); }
+    function segEvents(el,label,base,mult,id){
+      var isWedge = el.tagName.toLowerCase()==="path";
+      el.addEventListener("mouseenter",function(){ el.classList.add("hovered"); el.classList.toggle("full", isBlocked(id)); if(isWedge) showHover(el,false); $("#hoverLabel").textContent=label; });
+      el.addEventListener("mouseleave",function(){ el.classList.remove("hovered"); el.classList.remove("full"); if(isWedge) hideHover(); $("#hoverLabel").textContent="—"; });
+      el.addEventListener("focus",function(){ el.classList.add("kbd"); el.classList.toggle("full", isBlocked(id)); if(isWedge) showHover(el,true); $("#hoverLabel").textContent=label; });
+      el.addEventListener("blur",function(){ el.classList.remove("kbd"); el.classList.remove("full"); if(isWedge) hideHover(); $("#hoverLabel").textContent="—"; });
+      el.addEventListener("click",function(){ onBoardHit(base,mult,id); });
+      el.addEventListener("keydown",function(ev){ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); onBoardHit(base,mult,id); } });
+    }
+    function makeSeg(d,fill,base,mult,label,id){
+      var p=svgEl("path",{d:d,fill:fill,stroke:"rgba(255,255,255,.45)","stroke-width":"0.8",class:"board-segment",tabindex:"0",role:"button","aria-label":label});
+      p.dataset.id=id;
+      segEvents(p,label,base,mult,id);
+      return p;
+    }
+    function buildBoard(){
+      var svg=$("#dartboard"); svg.innerHTML="";
+      var cx=260,cy=260, rBlack=248, rDO=202,rDI=190,rTO=122,rTI=110,rBull=20,rBullIn=10;
+      svg.appendChild(svgEl("circle",{cx:cx,cy:cy,r:rBlack,fill:"#050506"}));
+      BOARD_ORDER.forEach(function(num,i){
+        var c=i*18, s=c-9, e=c+9, even=i%2===0;
+        var singleFill = even ? "var(--board-black)" : "var(--cream)";
+        var ringFill = even ? "var(--board-red)" : "var(--board-green)";
+        svg.appendChild(makeSeg(ringPath(cx,cy,rTI,rBull,s,e), singleFill, num,1, num+" ×1 = "+num, "is"+num));
+        svg.appendChild(makeSeg(ringPath(cx,cy,rTO,rTI,s,e), ringFill, num,3, "T"+num+" = "+(num*3), "t"+num));
+        svg.appendChild(makeSeg(ringPath(cx,cy,rDI,rTO,s,e), singleFill, num,1, num+" ×1 = "+num, "os"+num));
+        svg.appendChild(makeSeg(ringPath(cx,cy,rDO,rDI,s,e), ringFill, num,2, "D"+num+" = "+(num*2), "d"+num));
+        var tp=polar(cx,cy,225,c);
+        var tx=svgEl("text",{x:tp.x.toFixed(2),y:tp.y.toFixed(2),class:"board-number","font-size":"16"});
+        tx.textContent=String(num); svg.appendChild(tx);
+      });
+      svg.appendChild(svgEl("circle",{cx:cx,cy:cy,r:203,fill:"none",stroke:"rgba(255,255,255,.12)","stroke-width":"1"}));
+      var ob=svgEl("circle",{cx:cx,cy:cy,r:rBull,fill:"var(--board-green)",stroke:"#fff","stroke-width":"1.1",class:"board-segment",tabindex:"0",role:"button","aria-label":"Outer Bull 25"});
+      ob.dataset.id="bo"; segEvents(ob,"Outer Bull = 25",25,1,"bo"); svg.appendChild(ob);
+      var ib=svgEl("circle",{cx:cx,cy:cy,r:rBullIn,fill:"var(--board-red)",stroke:"#fff","stroke-width":"1.1",class:"board-segment",tabindex:"0",role:"button","aria-label":"Bull 50"});
+      ib.dataset.id="bi"; segEvents(ib,"Bull = 50",25,2,"bi"); svg.appendChild(ib);
+      svg.appendChild(svgEl("g",{id:"hiSelGroup"}));
+      svg.appendChild(svgEl("path",{id:"hiHover",class:"hi hi-hover"}));
+    }
+
+    function buildNumericGrid(){
+      var grid=$("#scoreGrid"); grid.innerHTML="";
+      for(var n=1;n<=20;n++){
+        (function(n){
+          var b=document.createElement("button"); b.className="score-btn"; b.textContent=String(n);
+          b.addEventListener("click",function(){ addDart(n, state.multiplier); });
+          grid.appendChild(b);
+        })(n);
+      }
+      var extra=$("#extraGrid"); extra.innerHTML="";
+      var miss=document.createElement("button"); miss.className="score-btn"; miss.dataset.i18n="miss"; miss.textContent=T.miss;
+      miss.addEventListener("click",function(){ addDart(0,1); }); extra.appendChild(miss);
+      var b25=document.createElement("button"); b25.className="score-btn"; b25.textContent="25";
+      b25.addEventListener("click",function(){ addDart(25,1); }); extra.appendChild(b25);
+      var b50=document.createElement("button"); b50.className="score-btn"; b50.textContent="50 Bull";
+      b50.addEventListener("click",function(){ addDart(25,2); }); extra.appendChild(b50);
+    }
+
+    // ---- i18n apply ----
+    function applyLang(){
+      T = DICT[state.lang];
+      document.documentElement.lang = state.lang;
+      $$("[data-i18n]").forEach(function(el){
+        var v = T[el.dataset.i18n];
+        if(typeof v==="string") el.textContent = v;
+      });
+      $$("#langSeg .seg-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.lang===state.lang); });
+      // legend
+      $("#legend").innerHTML = T.legend.map(function(l){ return '<div class="legend-item"><b>'+l[0]+"</b> — "+l[1]+"</div>"; }).join("");
+      // memo
+      $("#memo").innerHTML = T.tips.map(function(t){ return '<div class="tip">'+t+"</div>"; }).join("");
+      // onboarding
+      $("#onbTitle").textContent = T.onbTitle;
+      $("#onbSteps").innerHTML = T.onbTips.map(function(t,i){ return '<div class="onb-step"><div class="n">'+(i+1)+'</div><div class="t">'+t+"</div></div>"; }).join("");
+      // rules
+      $("#rulesTitle").textContent = T.rulesTitle;
+      $("#rulesBody").innerHTML = T.rules.map(function(r){ return '<div class="rule"><strong>'+r[0]+"</strong><span>"+r[1]+"</span></div>"; }).join("");
+      // default names placeholder
+      $$(".player").forEach(function(el,i){
+        var inp = $("[data-name]",el);
+        if(state.names[i]==null) inp.value = T.player(i+1);
+      });
+    }
+
+    // ---- Render ----
+    function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c];}); }
+
+    function render(){
+      var turnTotal = state.darts.reduce(function(a,d){return a+d.value;},0);
+
+      $$(".player").forEach(function(el,i){
+        el.classList.toggle("active", state.active===i && state.winner===null);
+        el.classList.toggle("winner", state.winner===i);
+        $("[data-badge]",el).textContent = state.winner===i ? T.win : T.turn;
+        $("[data-score]",el).textContent = state.scores[i];
+        $("[data-turns]",el).textContent = state.turns[i];
+        $("[data-avg]",el).textContent = state.turns[i] ? (state.points[i]/state.turns[i]).toFixed(1) : "0.0";
+        $("[data-best]",el).textContent = state.best[i];
+        $("[data-tons]",el).textContent = state.tons[i];
+
+        var prov = $("[data-prov]",el);
+        var checkout = $("[data-checkout]",el);
+        var isActive = state.active===i && state.winner===null;
+        if(isActive && turnTotal>0){
+          prov.hidden=false; prov.innerHTML = "−"+turnTotal+" → <b>"+(state.scores[i]-turnTotal)+"</b>";
+        } else { prov.hidden=true; }
+
+        checkout.classList.remove("show","hint");
+        if(isActive){
+          var rem = state.scores[i] - turnTotal;
+          var dl = 3 - state.darts.length;
+          if(dl>0){
+            if(rem>=2 && rem<=170){
+              var sol = solver(rem, dl, state.doubleOut);
+              if(sol){ $("[data-combo]",el).textContent = sol.join(" · "); checkout.classList.add("show"); }
+              else { $("[data-combo]",el).textContent = T.noCheckout; checkout.classList.add("show","hint"); }
+            } else if(state.doubleOut && rem===1){
+              $("[data-combo]",el).textContent = T.dangerOne; checkout.classList.add("show","hint");
+            }
+          }
+        }
+      });
+
+      $("#turnTotal").textContent = turnTotal + " " + T.points;
+
+      var dartsWrap = $("#darts");
+      dartsWrap.innerHTML = [0,1,2].map(function(i){
+        var d = state.darts[i];
+        if(d){ return '<div class="dart filled"><div><strong>'+lab(d)+'</strong><small>'+d.value+" "+T.points+'</small></div></div>'; }
+        return '<div class="dart"><div><strong>—</strong><small>#'+(i+1)+'</small></div></div>';
+      }).join("");
+
+      // board selection highlight
+      var marked={};
+      state.darts.forEach(function(d){ if(d.segId) marked[d.segId]=true; });
+      $$(".board-segment").forEach(function(el){ el.classList.toggle("selected", !!marked[el.dataset.id]); });
+      var g=$("#hiSelGroup");
+      if(g){
+        while(g.firstChild) g.removeChild(g.firstChild);
+        Object.keys(marked).forEach(function(id){
+          var el=$('.board-segment[data-id="'+id+'"]'); if(!el) return;
+          var isPath=el.tagName.toLowerCase()==="path";
+          var mk=function(cls){ return isPath ? svgEl("path",{d:el.getAttribute("d"),class:cls}) : svgEl("circle",{cx:el.getAttribute("cx"),cy:el.getAttribute("cy"),r:el.getAttribute("r"),class:cls}); };
+          g.appendChild(mk("hi hi-sel on"));
+          g.appendChild(mk("hi hi-dash on"));
+        });
+      }
+
+      // history
+      var h = $("#history");
+      if(!state.history.length){
+        h.innerHTML = '<div class="empty">'+T.noHistory+"</div>";
+      } else {
+        h.innerHTML = state.history.map(function(it){
+          return '<div class="history-item"><div class="who"><strong>'+esc(it.name)+'</strong><div class="d">'+esc(it.darts)+'</div></div>'+
+                 '<div class="res"><strong'+(it.bust?' class="bust"':'')+'>'+(it.bust?"BUST":"−"+it.applied)+'</strong><div class="d">'+it.before+" → "+it.after+"</div></div></div>";
+        }).join("");
+      }
+
+      // toggles
+      $("#doubleOut").classList.toggle("on", state.doubleOut);
+      $("#sound").classList.toggle("on", state.sound);
+      $("#mode").value = state.mode;
+
+      renderMessage();
+      persist();
+    }
+
+    // ---- Overlays ----
+    function showWin(){
+      $("#winName").textContent = displayName(state.winner);
+      $("#winSub").textContent = T.winSub;
+      spawnConfetti();
+      $("#winOverlay").classList.add("show");
+    }
+    function hideWin(){ $("#winOverlay").classList.remove("show"); }
+    function spawnConfetti(){
+      var m = $("#winModal");
+      $$(".confetti",m).forEach(function(c){ c.remove(); });
+      var cols=["#7CFF6B","#69c0ff","#ffd166","#ff6b72","#e7e2c8"];
+      for(var i=0;i<28;i++){
+        var c=document.createElement("div"); c.className="confetti";
+        var sz=(6+Math.random()*8);
+        c.style.left=(Math.random()*100)+"%";
+        c.style.width=sz+"px"; c.style.height=sz+"px";
+        c.style.background=cols[Math.floor(Math.random()*cols.length)];
+        c.style.borderRadius=Math.random()>0.5?"2px":"50%";
+        c.style.animationDuration=(2.2+Math.random()*1.8).toFixed(2)+"s";
+        c.style.animationDelay=(Math.random()*1.6).toFixed(2)+"s";
+        m.appendChild(c);
+      }
+    }
+
+    // ---- Events ----
+    function bind(){
+      $("#langSeg").addEventListener("click",function(e){
+        var b=e.target.closest("[data-lang]"); if(!b) return;
+        state.lang=b.dataset.lang; applyLang(); render();
+      });
+      $("#inputSeg").addEventListener("click",function(e){
+        var b=e.target.closest("[data-input]"); if(!b) return;
+        ensureAudio(); setInputMode(b.dataset.input);
+      });
+      $("#mults").addEventListener("click",function(e){
+        var b=e.target.closest("[data-mult]"); if(!b) return;
+        state.multiplier=Number(b.dataset.mult);
+        $$(".mult-btn").forEach(function(x){ x.classList.toggle("active",x===b); });
+      });
+      $$(".player").forEach(function(el,i){
+        $("[data-name]",el).addEventListener("input",function(e){ state.names[i]=e.target.value; persist(); });
+      });
+      $("#commit").addEventListener("click",function(){ ensureAudio(); commitTurn(); });
+      $("#removeDart").addEventListener("click",removeDart);
+      $("#undo").addEventListener("click",undo);
+      $("#newGameTop").addEventListener("click",newGame);
+      $("#mode").addEventListener("change",function(){ state.mode=$("#mode").value; newGame(); });
+      $("#doubleOut").addEventListener("click",function(){ state.doubleOut=!state.doubleOut; setMsg(state.doubleOut?"doOn":"doOff"); render(); });
+      $("#sound").addEventListener("click",function(){ state.sound=!state.sound; if(state.sound){ ensureAudio(); sfx("commit"); } render(); });
+      $("#openRules").addEventListener("click",function(){ $("#rulesOverlay").classList.add("show"); });
+      $("#closeRules").addEventListener("click",function(){ $("#rulesOverlay").classList.remove("show"); });
+      $("#onbBtn").addEventListener("click",function(){ state.onboard=false; $("#onbOverlay").classList.remove("show"); persist(); });
+      $("#winNew").addEventListener("click",newGame);
+      $$(".overlay").forEach(function(ov){
+        ov.addEventListener("click",function(e){ if(e.target===ov && ov.id!=="onbOverlay") ov.classList.remove("show"); });
+      });
+      document.addEventListener("keydown",function(e){ if(e.key==="Escape"){ $("#rulesOverlay").classList.remove("show"); } });
+    }
+
+    // ---- Init ----
+    function init(){
+      var saved = load();
+      var restored = false;
+      state = freshState();
+      if(saved){
+        for(var k in saved){ state[k]=saved[k]; }
+        restored = (saved.history && saved.history.length) || (saved.scores && saved.start && (saved.scores[0]!==saved.start || saved.scores[1]!==saved.start));
+      }
+      T = DICT[state.lang] || DICT.ru;
+
+      buildBoard();
+      buildNumericGrid();
+      applyLang();
+      bind();
+
+      // restore names into inputs
+      $$(".player").forEach(function(el,i){ if(state.names[i]!=null) $("[data-name]",el).value=state.names[i]; });
+      // restore input mode + multiplier
+      $("#boardPanel").hidden = state.inputMode!=="board";
+      $("#numericPanel").hidden = state.inputMode!=="numeric";
+      $$("#inputSeg .seg-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.input===state.inputMode); });
+      $$(".mult-btn").forEach(function(b){ b.classList.toggle("active", Number(b.dataset.mult)===state.multiplier); });
+
+      if(restored) setMsg("restored");
+      render();
+
+      if(state.onboard && !restored) $("#onbOverlay").classList.add("show");
+      if(state.winner!==null) showWin();
+    }
+
+    if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init);
+    else init();
+  })();
+  </script>
+</body>
+</html>
