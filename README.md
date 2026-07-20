@@ -4,6 +4,8 @@ An interactive darts scorer for 301 / 501 / 701 (two players): a clickable dartb
 
 **Single file, no build step, no dependencies** — open it with a double click or serve it straight from GitHub Pages.
 
+Demo: https://miketests.github.io/dart-dashboard
+
 ## ✨ Features
 
 - **Interactive dartboard** — click rings and sectors; single / double / triple / bull are detected automatically.
